@@ -1,0 +1,28 @@
+spring:
+  application:
+    name: orderflow
+  # Local development defaults only. compose.yaml runs PostgreSQL with trust auth on loopback.
+  datasource:
+    url: jdbc:postgresql://localhost:5432/orderflow
+    username: orderflow
+  kafka:
+    bootstrap-servers: localhost:9092
+    consumer:
+      auto-offset-reset: earliest
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 8000
+  mvc:
+    problemdetails:
+      enabled: true
+server:
+  shutdown: graceful
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

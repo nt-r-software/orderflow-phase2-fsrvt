@@ -1,0 +1,32 @@
+name: CI
+
+# Manual only, to keep costs under control. No push, pull_request or schedule triggers.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Build, test and package
+        run: mvn --batch-mode --no-transfer-progress verify
+      - name: Validate Compose file
+        run: docker compose config --quiet
+      - name: Build image (never pushed)
+        run: docker build --tag orderflow:ci .

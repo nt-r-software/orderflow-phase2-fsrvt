@@ -1,0 +1,360 @@
+{
+ "layers": [
+  {
+   "id": "in",
+   "name": "Driving adapters",
+   "text": "HTTP controller, Kafka listener and outbox timer. They translate the outside world into use case calls and hold no rules.",
+   "classes": [
+    "adapter.in.web.ShopController",
+    "adapter.in.web.ProblemHandler",
+    "adapter.in.messaging.OrderPlacedListener",
+    "adapter.in.schedule.OutboxSchedule"
+   ]
+  },
+  {
+   "id": "app",
+   "name": "Application",
+   "text": "One class per use case, plus the small ports each needs. No Spring, SQL or Kafka.",
+   "classes": [
+    "application.PlaceOrder",
+    "application.ShopQueries",
+    "application.RelayOutbox",
+    "application.FulfilOrder",
+    "application.port.*"
+   ]
+  },
+  {
+   "id": "domain",
+   "name": "Domain",
+   "text": "Value objects and invariants in plain Java. Depends on nothing else.",
+   "classes": [
+    "domain.Cart",
+    "domain.Order",
+    "domain.Money",
+    "domain.Sku",
+    "domain.Quantity",
+    "domain.IdempotencyKey"
+   ]
+  },
+  {
+   "id": "out",
+   "name": "Driven adapters",
+   "text": "PostgreSQL and Kafka implementations of the ports.",
+   "classes": [
+    "adapter.out.persistence.JdbcOrders",
+    "adapter.out.persistence.JdbcInventory",
+    "adapter.out.persistence.JdbcOutbox",
+    "adapter.out.messaging.KafkaEventPublisher"
+   ]
+  }
+ ],
+ "principles": [
+  {
+   "name": "S · Single responsibility",
+   "text": "Only one class knows which HTTP status a business rejection gets. Rules change in the domain; status codes change here.",
+   "code": {
+    "file": "src/main/java/dev/orderflow/adapter/in/web/ProblemHandler.java"
+   },
+   "test": {
+    "file": "src/test/java/dev/orderflow/OrderFlowTest.java",
+    "member": "rejectsInvalidInput"
+   }
+  },
+  {
+   "name": "O · Open/closed",
+   "text": "The relay policy is closed to change when the transport changes: a test plugs in a lambda as the publisher.",
+   "code": {
+    "file": "src/main/java/dev/orderflow/application/RelayOutbox.java",
+    "snippet": "relay"
+   },
+   "test": {
+    "file": "src/test/java/dev/orderflow/application/UseCaseTest.java",
+    "member": "theRelayStopsAtTheFirstFailureAndCountsTheAttempt"
+   }
+  },
+  {
+   "name": "L · Liskov substitution",
+   "text": "The in-memory fake and PostgreSQL run the same contract, so use case tests can trust the fake.",
+   "code": {
+    "file": "src/main/java/dev/orderflow/application/port/OrderStore.java"
+   },
+   "test": {
+    "file": "src/test/java/dev/orderflow/contract/PortContract.java",
+    "member": "theFirstClaimOfAKeyWins"
+   }
+  },
+  {
+   "name": "I · Interface segregation",
+   "text": "Placing an order needs to reserve stock, never to list it. One adapter implements two one-method ports.",
+   "code": {
+    "file": "src/main/java/dev/orderflow/application/port/StockReservation.java"
+   },
+   "test": {
+    "file": "src/test/java/dev/orderflow/contract/PortContract.java",
+    "member": "reservesAllOfTheRequestedUnitsOrNone"
+   }
+  },
+  {
+   "name": "D · Dependency inversion",
+   "text": "The use case depends on ports it owns; PostgreSQL depends on the application, not the reverse. ArchUnit enforces it.",
+   "code": {
+    "file": "src/main/java/dev/orderflow/application/PlaceOrder.java",
+    "snippet": "place"
+   },
+   "test": {
+    "file": "src/test/java/dev/orderflow/architecture/ArchitectureRules.java",
+    "member": "applicationKnowsOnlyTheDomain"
+   }
+  },
+  {
+   "name": "Value objects and invariants",
+   "text": "Lines are merged before the limit is checked, so an invalid cart cannot be constructed through the factory.",
+   "code": {
+    "file": "src/main/java/dev/orderflow/domain/Cart.java",
+    "snippet": "merge"
+   },
+   "test": {
+    "file": "src/test/java/dev/orderflow/domain/DomainTest.java",
+    "member": "appliesThePerSkuLimitAfterMerging"
+   }
+  },
+  {
+   "name": "Pure domain",
+   "text": "Prices are passed in as a function: the order can be tested without a catalogue, database or framework.",
+   "code": {
+    "file": "src/main/java/dev/orderflow/domain/Order.java",
+    "snippet": "place"
+   },
+   "test": {
+    "file": "src/test/java/dev/orderflow/domain/DomainTest.java",
+    "member": "orderPricesLinesFromTheCatalogueAndDerivesItsTotal"
+   }
+  },
+  {
+   "name": "Architecture rules that can fail",
+   "text": "Deliberately broken fixture classes prove the ArchUnit rules really reject violations.",
+   "code": {
+    "file": "src/test/java/dev/orderflow/architecture/ArchitectureRules.java"
+   },
+   "test": {
+    "file": "src/test/java/dev/orderflow/architecture/ArchitectureTest.java",
+    "member": "theRulesCatchViolations"
+   }
+  }
+ ],
+ "scenarios": [
+  {
+   "name": "The response is lost and the client retries",
+   "text": "The second request with the same key returns the first order (200) and reserves nothing.",
+   "steps": [
+    {
+     "key": "a",
+     "body": {
+      "customerName": "Demo Visitor",
+      "lines": [
+       {
+        "sku": "CAP-CLAY-U",
+        "quantity": 1
+       }
+      ]
+     },
+     "expect": 201
+    },
+    {
+     "key": "a",
+     "body": {
+      "customerName": "Demo Visitor",
+      "lines": [
+       {
+        "sku": "CAP-CLAY-U",
+        "quantity": 1
+       }
+      ]
+     },
+     "expect": 200
+    }
+   ],
+   "code": {
+    "file": "src/main/java/dev/orderflow/adapter/out/persistence/JdbcOrders.java",
+    "snippet": "claim"
+   },
+   "test": {
+    "file": "src/test/java/dev/orderflow/OrderFlowTest.java",
+    "member": "concurrentRetriesOfOneKeyCreateOneOrder"
+   }
+  },
+  {
+   "name": "A key is reused for a different order",
+   "text": "The stored fingerprint does not match, so the request is refused (422) instead of silently replaying.",
+   "steps": [
+    {
+     "key": "a",
+     "body": {
+      "customerName": "Demo Visitor",
+      "lines": [
+       {
+        "sku": "CAP-CLAY-U",
+        "quantity": 1
+       }
+      ]
+     },
+     "expect": 201
+    },
+    {
+     "key": "a",
+     "body": {
+      "customerName": "Demo Visitor",
+      "lines": [
+       {
+        "sku": "CAP-CLAY-U",
+        "quantity": 2
+       }
+      ]
+     },
+     "expect": 422
+    }
+   ],
+   "code": {
+    "file": "src/main/java/dev/orderflow/application/PlaceOrder.java",
+    "snippet": "place"
+   },
+   "test": {
+    "file": "src/test/java/dev/orderflow/OrderFlowTest.java",
+    "member": "racingDifferentRequestsUnderOneKeyAcceptsExactlyOneMeaning"
+   }
+  },
+  {
+   "name": "One line is out of stock",
+   "text": "Ten jackets are not available (409). The cap in the same order is not reserved either, and the key stays free.",
+   "steps": [
+    {
+     "key": "a",
+     "body": {
+      "customerName": "Demo Visitor",
+      "lines": [
+       {
+        "sku": "CAP-CLAY-U",
+        "quantity": 1
+       },
+       {
+        "sku": "JKT-NAVY-M",
+        "quantity": 10
+       }
+      ]
+     },
+     "expect": 409
+    }
+   ],
+   "code": {
+    "file": "src/main/java/dev/orderflow/adapter/out/persistence/JdbcInventory.java",
+    "snippet": "reserve"
+   },
+   "test": {
+    "file": "src/test/java/dev/orderflow/OrderFlowTest.java",
+    "member": "oneShortLineRollsBackTheWholeOrderAndFreesTheKey"
+   }
+  },
+  {
+   "name": "Splitting lines to beat the limit",
+   "text": "6 + 5 units of one product are merged to 11 and rejected (400).",
+   "steps": [
+    {
+     "key": "a",
+     "body": {
+      "customerName": "Demo Visitor",
+      "lines": [
+       {
+        "sku": "CAP-CLAY-U",
+        "quantity": 6
+       },
+       {
+        "sku": "CAP-CLAY-U",
+        "quantity": 5
+       }
+      ]
+     },
+     "expect": 400
+    }
+   ],
+   "code": {
+    "file": "src/main/java/dev/orderflow/domain/Cart.java",
+    "snippet": "merge"
+   },
+   "test": {
+    "file": "src/test/java/dev/orderflow/domain/DomainTest.java",
+    "member": "appliesThePerSkuLimitAfterMerging"
+   }
+  },
+  {
+   "name": "Many buyers, few units",
+   "text": "20 concurrent buyers of 5 jackets: exactly 5 succeed. The conditional UPDATE decides.",
+   "code": {
+    "file": "src/main/java/dev/orderflow/adapter/out/persistence/JdbcInventory.java",
+    "snippet": "reserve"
+   },
+   "test": {
+    "file": "src/test/java/dev/orderflow/OrderFlowTest.java",
+    "member": "concurrentBuyersNeverOversell"
+   }
+  },
+  {
+   "name": "Orders list products in opposite order",
+   "text": "Rows are locked in SKU order, so two orders cannot wait for each other (no deadlock).",
+   "code": {
+    "file": "src/main/java/dev/orderflow/domain/Cart.java",
+    "snippet": "merge"
+   },
+   "test": {
+    "file": "src/test/java/dev/orderflow/OrderFlowTest.java",
+    "member": "concurrentOrdersListingProductsInOppositeOrderDoNotDeadlock"
+   }
+  },
+  {
+   "name": "Kafka is down",
+   "text": "Orders still succeed. The event waits in the outbox and is sent later. To try it: docker compose stop kafka, place an order, watch the pipeline counters, then docker compose start kafka.",
+   "code": {
+    "file": "src/main/java/dev/orderflow/application/RelayOutbox.java",
+    "snippet": "relay"
+   },
+   "test": {
+    "file": "src/test/java/dev/orderflow/OrderFlowTest.java",
+    "member": "eventSurvivesABrokerFailureThenReachesTheConsumerOnce"
+   }
+  },
+  {
+   "name": "Two relays run at once",
+   "text": "SKIP LOCKED gives each relay different rows, so each event is sent once while neither crashes.",
+   "code": {
+    "file": "src/main/java/dev/orderflow/adapter/out/persistence/JdbcOutbox.java",
+    "snippet": "lock"
+   },
+   "test": {
+    "file": "src/test/java/dev/orderflow/OrderFlowTest.java",
+    "member": "twoRelaysRunningAtOncePublishEveryEventOnce"
+   }
+  },
+  {
+   "name": "An event is delivered twice",
+   "text": "The dedup marker commits together with the picking ticket, so the duplicate does nothing.",
+   "code": {
+    "file": "src/main/java/dev/orderflow/application/FulfilOrder.java",
+    "snippet": "fulfil"
+   },
+   "test": {
+    "file": "src/test/java/dev/orderflow/OrderFlowTest.java",
+    "member": "redeliveredEventsAreIgnored"
+   }
+  },
+  {
+   "name": "A message cannot be processed",
+   "text": "After three retries it moves to the dead-letter topic and the partition keeps moving. Nothing replays it automatically.",
+   "code": {
+    "file": "src/main/java/dev/orderflow/config/KafkaConfig.java"
+   },
+   "test": {
+    "file": "src/test/java/dev/orderflow/OrderFlowTest.java",
+    "member": "anUnreadableMessageEndsOnTheDeadLetterTopic"
+   }
+  }
+ ]
+}

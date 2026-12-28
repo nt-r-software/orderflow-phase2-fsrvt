@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OrderFlow · Demo</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header><div><strong>OrderFlow 0.2</strong>
+<nav><a href="index.html">Demo</a><a href="architecture.html">Architecture &amp; How it works</a><a href="ci.html">CI Pipeline</a></nav></div></header>
+<script>document.querySelector('nav a[href="'+(location.pathname.split('/').pop()||'index.html')+'"]').setAttribute('aria-current','page')</script>
+<main>
+<h1>Demo shop</h1>
+<p class="muted">Fictitious products and orders. No payments, accounts or real customer data.</p>
+<label>Customer name <input id="customer" value="Demo Customer" maxlength="80"></label>
+<p id="message" role="status"></p>
+<div class="row">
+  <button id="replay" class="secondary" disabled>Retry last order with the same key</button>
+</div>
+<h2>Catalogue and stock</h2>
+<div id="products" class="grid"></div>
+<h2>Event pipeline</h2>
+<div class="stats">
+  <div class="card"><b id="outboxPending">–</b>events waiting in outbox</div>
+  <div class="card"><b id="outboxPublished">–</b>events published</div>
+  <div class="card"><b id="pickingTickets">–</b>picking tickets (consumer)</div>
+</div>
+<h2>Recent orders</h2>
+<div class="scroll"><table><thead><tr><th>Order</th><th>Customer</th><th>Items</th><th>Total</th></tr></thead><tbody id="orders"></tbody></table></div>
+</main>
+<script src="demo.js"></script>
+</body>
+</html>

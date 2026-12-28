@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OrderFlow · Architecture &amp; How it works</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header><div><strong>OrderFlow 0.2</strong>
+<nav><a href="index.html">Demo</a><a href="architecture.html">Architecture &amp; How it works</a><a href="ci.html">CI Pipeline</a></nav></div></header>
+<script>document.querySelector('nav a[href="'+(location.pathname.split('/').pop()||'index.html')+'"]').setAttribute('aria-current','page')</script>
+<main>
+<h1>Architecture &amp; How it works</h1>
+<p>One Spring Boot application (a hexagonal modular monolith), one PostgreSQL database, one Kafka broker.
+Source code dependencies point inwards. Select a box.</p>
+<div class="scroll">
+<svg viewBox="0 0 760 250" width="760" role="group" aria-label="Driving adapters call the application, which uses the domain. Driven adapters implement application ports. All dependencies point inwards.">
+<defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
+<g class="layer" data-layer="in" tabindex="0" role="button"><rect class="box" x="10" y="80" width="170" height="70" rx="8"/><text x="30" y="110">Driving adapters</text><text x="30" y="130">HTTP · Kafka · timer</text></g>
+<g class="layer" data-layer="app" tabindex="0" role="button"><rect class="box" x="250" y="40" width="260" height="150" rx="10"/><text x="270" y="65">Application: use cases + ports</text></g>
+<g class="layer" data-layer="domain" tabindex="0" role="button"><rect class="box" x="290" y="90" width="180" height="70" rx="8"/><text x="345" y="120">Domain</text><text x="320" y="140">value objects, rules</text></g>
+<g class="layer" data-layer="out" tabindex="0" role="button"><rect class="box" x="580" y="80" width="170" height="70" rx="8"/><text x="600" y="110">Driven adapters</text><text x="600" y="130">PostgreSQL · Kafka</text></g>
+<path class="arrow" d="M180 115H248"/><text x="190" y="105">calls</text>
+<path class="arrow" d="M580 115H512"/><text x="515" y="105">implements</text>
+<text x="10" y="225">Browser → HTTP → PlaceOrder → one transaction (order + stock + outbox) → relay → Kafka → picking ticket</text>
+</svg></div>
+<p class="muted">On a narrow screen, swipe the diagram sideways.</p>
+<div id="layer" class="card" aria-live="polite"></div>
+
+<h2>Principle → class → test</h2>
+<p class="muted">Code and tests are loaded from the running build, so they match what you are using.</p>
+<div id="principles" class="row"></div>
+<div id="principle" aria-live="polite"></div>
+
+<h2>Failure scenarios</h2>
+<p class="muted">Scenarios with a Run button send real requests to this application. Some place fictitious demo orders and use demo stock.</p>
+<div id="scenarios" class="row"></div>
+<div id="scenario" aria-live="polite"></div>
+
+<h2>Decisions and trade-offs</h2>
+<p>Each has an <a href="https://github.com/nt-r-software/orderflow-phase2-fsrvt/tree/main/docs/adr">ADR</a> with the alternatives.</p>
+<div class="scroll"><table>
+<thead><tr><th>Decision and why</th><th>Alternatives</th><th>Cost or risk</th></tr></thead>
+<tbody>
+<tr><td><b>Hexagonal modular monolith,</b> boundaries enforced by ArchUnit.</td><td>Layered packages; Maven modules; microservices.</td><td>More mapping code than Phase 1; ArchUnit checks compiled dependencies, not design quality.</td></tr>
+<tr><td><b>Pure domain with value objects.</b></td><td>Validation in services; JPA entities.</td><td>Conversions at every boundary.</td></tr>
+<tr><td><b>Transactions behind a <code>UnitOfWork</code> port.</b></td><td><code>@Transactional</code> on use cases.</td><td>One extra small interface.</td></tr>
+<tr><td><b>Conditional UPDATE to reserve stock.</b></td><td>Pessimistic lock; optimistic versioning; a stock aggregate in memory.</td><td>The "never negative" rule lives in SQL; a popular SKU serialises its buyers.</td></tr>
+<tr><td><b>Transactional outbox, idempotent consumer.</b></td><td>Publish inside the request; change data capture.</td><td>At-least-once and delayed; the outbox is never purged.</td></tr>
+<tr><td><b>Idempotency key unique in the database.</b></td><td>In-memory or Redis cache.</td><td>Keys are global and kept forever.</td></tr>
+</tbody></table></div>
+<p class="muted">Not included: authentication, payments, cancellation, dead-letter replay, data retention, deployment.</p>
+</main>
+<script src="architecture.js"></script>
+</body>
+</html>

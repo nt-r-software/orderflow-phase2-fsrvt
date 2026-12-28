@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OrderFlow · CI Pipeline</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header><div><strong>OrderFlow 0.2</strong>
+<nav><a href="index.html">Demo</a><a href="architecture.html">Architecture &amp; How it works</a><a href="ci.html">CI Pipeline</a></nav></div></header>
+<script>document.querySelector('nav a[href="'+(location.pathname.split('/').pop()||'index.html')+'"]').setAttribute('aria-current','page')</script>
+<main>
+<h1>CI Pipeline</h1>
+<p>The workflow only has a manual <code>workflow_dispatch</code> trigger, to control costs. This page is documentation, not a live build status: see the repository's Actions tab for real runs.</p>
+<div class="scroll">
+<svg viewBox="0 0 760 90" width="760" role="img" aria-label="Manual trigger, then checkout and Java 21, then mvn verify, then compose validation, then docker build without push.">
+<defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
+<rect class="box" x="5" y="20" width="120" height="50" rx="8"/><text x="24" y="50">manual run</text>
+<rect class="box" x="155" y="20" width="130" height="50" rx="8"/><text x="170" y="50">checkout + JDK</text>
+<rect class="box" x="315" y="20" width="120" height="50" rx="8"/><text x="340" y="50">mvn verify</text>
+<rect class="box" x="465" y="20" width="120" height="50" rx="8"/><text x="481" y="50">compose config</text>
+<rect class="box" x="615" y="20" width="135" height="50" rx="8"/><text x="630" y="42">docker build</text><text x="630" y="60">(no push)</text>
+<path class="arrow" d="M125 45H153"/><path class="arrow" d="M285 45H313"/><path class="arrow" d="M435 45H463"/><path class="arrow" d="M585 45H613"/>
+</svg></div>
+<h2>Why</h2>
+<div class="scroll"><table>
+<thead><tr><th>Choice and why</th><th>Alternative</th><th>What can fail</th></tr></thead>
+<tbody>
+<tr><td><b>Manual trigger:</b> it runs only when someone starts it, which keeps costs under control.</td><td>Run on every pull request.</td><td>Nobody runs it and the branch breaks unnoticed. GitHub only offers the Run button once the file is on the default branch.</td></tr>
+<tr><td><b><code>contents: read</code></b>, no persisted credentials, no secrets.</td><td>Default token permissions.</td><td>Actions are pinned to major tags; pinning commit SHAs would be stricter.</td></tr>
+<tr><td><b><code>mvn verify</code></b> runs tests with Testcontainers and packages the jar.</td><td>Service containers declared in the workflow.</td><td>Image pull limits or a slow runner; 15 minute timeout.</td></tr>
+<tr><td><b>Build the image, never push it:</b> proves the Dockerfile works.</td><td>Publish to a registry.</td><td>The image build compiles again, which costs a little time.</td></tr>
+</tbody></table></div>
+<h2>Same steps locally</h2>
+<pre>mvn --batch-mode verify
+docker compose config --quiet
+docker build --tag orderflow:ci .</pre>
+<h2><a href="https://github.com/nt-r-software/orderflow-phase2-fsrvt/blob/main/.github/workflows/ci.yml">.github/workflows/ci.yml</a></h2>
+<pre data-source=".github/workflows/ci.yml"></pre>
+</main>
+<script src="source.js"></script>
+</body>
+</html>
